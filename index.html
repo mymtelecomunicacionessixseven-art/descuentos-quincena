@@ -388,6 +388,26 @@ function almacenLocal() {
       for (const x of lista) if (x && typeof x.id === 'string' && !ids.has(x.id) && limpio(x.id, x)) { a.push(x); ids.add(x.id); k++; }
       grabar(a); return k; }};
 }
+// Servidor de MYM: los descuentos agregados se ven en todas las computadoras y pasan solos a la liquidación.
+async function almacenServidor(clave) {
+  const s = clienteSync('quincena', clave);
+  const r = await s.leer();
+  // Una sola vez por navegador: sube los descuentos que este equipo tenía guardados antes del servidor
+  const MIG = LS + '.subidos';
+  let loc = []; try { loc = JSON.parse(localStorage.getItem(LS) || '[]'); if (!Array.isArray(loc)) loc = []; } catch (e) {}
+  if (localStorage.getItem(MIG) !== '1' && loc.length) {
+    const ids = new Set(((r.datos && r.datos.nuevos) || []).map(x => x.id));
+    if (loc.some(x => !ids.has(x.id))) await s.mutar(d => { const a = (d && d.nuevos) || []; const ya = new Set(a.map(x => x.id)); return {nuevos: [...a, ...loc.filter(x => !ya.has(x.id))]}; });
+  }
+  try { localStorage.setItem(MIG, '1'); } catch (e) {}
+  let oyente = null, timer = null, ultimo = null;
+  const tick = async () => { try { const x = await s.leer(); const lista = (x.datos && x.datos.nuevos) || []; const j = JSON.stringify(lista);
+    try { localStorage.setItem(LS, j); } catch (e) {} if (j !== ultimo) { ultimo = j; if (oyente) oyente(lista, false); } } catch (e) {} };
+  return {local: false, servidor: true,
+    escuchar(fn) { oyente = fn; tick(); timer = setInterval(tick, 15000); return () => clearInterval(timer); },
+    async agregar(n) { await s.mutar(d => ({nuevos: [...((d && d.nuevos) || []), {...n, id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)}]})); await tick(); },
+    async borrar(id) { await s.mutar(d => ({nuevos: ((d && d.nuevos) || []).filter(x => x.id !== id)})); await tick(); }};
+}
 function almacenDb(db) {
   const col = db.collection('descuentos_nuevos');
   return {local: false,
@@ -403,6 +423,9 @@ function almacenDb(db) {
   try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
   let alm;
   if (db) alm = almacenDb(db);
+  else if (window.__claveQ && typeof clienteSync === 'function' && await (async () => { try { alm = await almacenServidor(window.__claveQ); return true; } catch (e) { return false; } })()) {
+    $('n-donde').textContent = 'Se guardan en el servidor de MYM: los ven todos los que abran el link y pasan solos a la liquidación de bonos.';
+  }
   else {
     try { localStorage.setItem(LS + '.prueba', '1'); localStorage.removeItem(LS + '.prueba'); alm = almacenLocal(); }
     catch (e) { msg.textContent = 'Este navegador no deja guardar datos: no se pueden agregar descuentos aquí.'; return; }
@@ -459,6 +482,35 @@ function almacenDb(db) {
 })();
 }
 
+/* ---------- Datos compartidos en el servidor de MYM (mismo código en liquidación y descuentos de la quincena) ----------
+   Todo se cifra en el navegador con la clave de la página (AES-GCM, PBKDF2-SHA256); el servidor guarda solo texto cifrado.
+   La llave que se envía (X-Llave) es un resumen SHA-256 de la clave: el servidor no puede descifrar con ella. */
+const SERVIDOR_MYM=(()=>{try{return localStorage.getItem('mym.servidorDatos')||'https://datos.137-184-20-246.sslip.io'}catch(e){return 'https://datos.137-184-20-246.sslip.io'}})();
+function clienteSync(espacio,clave){
+  const te=new TextEncoder();let key=null,llave=null;
+  const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+  const desde64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  async function prep(){if(key)return;
+    llave=[...new Uint8Array(await crypto.subtle.digest('SHA-256',te.encode('mym-sync|'+espacio+'|'+clave)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+    const bk=await crypto.subtle.importKey('raw',te.encode(clave),'PBKDF2',false,['deriveKey']);
+    key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:te.encode('mym-sync|'+espacio),iterations:310000,hash:'SHA-256'},bk,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+  async function leer(){await prep();
+    const r=await fetch(SERVIDOR_MYM+'/api/datos/'+espacio,{headers:{'X-Llave':llave},cache:'no-store'});
+    if(r.status===403){const e=new Error('La clave no corresponde a los datos del servidor');e.code='llave';throw e}
+    if(!r.ok)throw new Error('Servidor: '+r.status);
+    const j=await r.json();if(!j.valor)return {rev:j.rev||0,datos:null,ts:j.ts};
+    const v=JSON.parse(j.valor);const plano=await crypto.subtle.decrypt({name:'AES-GCM',iv:desde64(v.iv)},key,desde64(v.data));
+    return {rev:j.rev,datos:JSON.parse(new TextDecoder().decode(plano)),ts:j.ts}}
+  /* Lee lo último, aplica el cambio y guarda; si otro equipo guardó en medio, vuelve a intentar */
+  async function mutar(fn){for(let i=0;i<8;i++){const {rev,datos}=await leer();const nuevo=fn(datos?JSON.parse(JSON.stringify(datos)):null);
+    const iv=crypto.getRandomValues(new Uint8Array(12));const data=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,te.encode(JSON.stringify(nuevo))));
+    const r=await fetch(SERVIDOR_MYM+'/api/datos/'+espacio,{method:'PUT',headers:{'X-Llave':llave,'Content-Type':'application/json'},body:JSON.stringify({base:rev,valor:JSON.stringify({iv:b64(iv),data:b64(data)})})});
+    if(r.status===409)continue;if(r.status===403){const e=new Error('La clave no corresponde a los datos del servidor');e.code='llave';throw e}
+    if(!r.ok)throw new Error('Servidor: '+r.status);return {rev:(await r.json()).rev,datos:nuevo}}
+    throw new Error('Demasiados cambios al mismo tiempo; intenta de nuevo')}
+  return {leer,mutar};
+}
+
 // ---------- arranque: datos incrustados (claude.ai) o cifrados en datos.enc (GitHub Pages)
 const CLAVE_RECORDADA = 'mym.descuentos.clave';
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -477,6 +529,7 @@ else (async () => {
   const abrir = async (clave, recordar) => {
     const d = await descifrar(cif, clave);
     try { if (recordar) localStorage.setItem(CLAVE_RECORDADA, clave); else if (recordar === false) localStorage.removeItem(CLAVE_RECORDADA); } catch (e) {}
+    window.__claveQ = clave;
     document.body.classList.remove('bloq');
     iniciar(d);
   };
