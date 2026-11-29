@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Descuentos técnicos MYM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: planilla de descuentos para quien paga la quincena
+   IDEA la hoja de liquidación de planilla: una línea por técnico, con su total a la derecha
+   PICTURE barras por técnico: préstamos + alquiler de unidad, marcadas si hay que confirmar
+   COLOUR marino MYM en la banda, blanco, azul MYM para préstamos, celeste para unidad, ámbar para confirmar
+   TYPE Red Hat Display + Red Hat Text
+   LAYOUT banda con hallazgo y cifras; debajo la lista de barras a todo el ancho; luego confirmar, control y pendientes */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1427);--ink:light-dark(#0f1f3d,#e8edf7);--sub:light-dark(#5b6475,#9aa6bd);--rule:light-dark(#d9dee8,#24324f);--band:light-dark(#0f1f3d,#060d1c);--azul:light-dark(#1d5fd1,#5b8ff0);--celeste:light-dark(#9cc0f5,#2f5597);--warn:light-dark(#b26a00,#f0a73a);--warnbg:light-dark(#fff4dc,#2b2210);--panel:light-dark(#f4f6fa,#101c35)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4.4vw,46px);font-weight:700;text-wrap:balance;max-width:20ch}
+h2{font-size:24px;font-weight:700;margin-bottom:6px}
+.band{padding-block:clamp(24px,3.5vw,52px);padding-inline:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+.top{background:var(--band);color:#fff}
+.top .org{color:#b9c6e0;font-weight:500;margin:0 0 10px}
+.top .lead{color:#dfe6f3;margin:12px 0 0;max-width:62ch}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:12px 28px;margin-top:26px}
+.kpi b{display:block;font:700 clamp(26px,3vw,34px)/1.1 "Red Hat Display",sans-serif;white-space:nowrap}
+.kpi span{color:#b9c6e0;font-size:14px}
+.kpi i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:1px}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.seg{display:flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;color:var(--ink);font:500 15px "Red Hat Text",sans-serif;padding:0 14px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+input[type=search]{font:16px "Red Hat Text",sans-serif;min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);flex:1 1 200px;max-width:320px}
+.btn{font:600 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--azul);background:var(--azul);color:#fff;cursor:pointer;margin-left:auto}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--azul);outline-offset:2px}
+.legend{display:flex;flex-wrap:wrap;gap:16px;color:var(--sub);font-size:14px;margin:0 0 8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.list{border-top:1px solid var(--ink)}
+.row{border-bottom:1px solid var(--rule)}
+.row>summary{list-style:none;display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em 6.5em 7em;gap:6px 16px;align-items:center;padding:10px 4px;cursor:pointer}
+.row>summary::-webkit-details-marker{display:none}
+.row>summary:hover{background:var(--panel)}
+.who b{display:block;font-weight:600;line-height:1.25}
+.who small{color:var(--sub);font-size:13px}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--warn);background:var(--warnbg);border-radius:4px;padding:0 6px;margin-left:4px}
+.bar{display:flex;height:16px;background:var(--panel);border-radius:3px;overflow:hidden}
+.bar span{display:block;height:100%}
+.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.n.t{font-weight:700}
+.n small{display:none;color:var(--sub);font-size:13px;margin-right:4px}
+.head{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em 6.5em 7em;gap:16px;padding:8px 4px;color:var(--sub);font-size:14px}
+.foot{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 6.5em 6.5em 7em;gap:16px;padding:12px 4px;font-weight:700;border-bottom:2px solid var(--ink)}
+.det{padding:4px 4px 16px;display:grid;gap:10px}
+.note{background:var(--warnbg);border-left:3px solid var(--warn);padding:8px 12px;border-radius:0 6px 6px 0;font-size:15px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-weight:600;color:var(--sub);text-align:left;border-bottom:1px solid var(--ink);padding:8px 10px 6px 0}
+td{border-bottom:1px solid var(--rule);padding:7px 10px 7px 0;vertical-align:top}
+th.n,td.n{text-align:right}
+.diff{color:var(--warn);font-weight:700}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px}
+.conf{display:grid;gap:12px;margin-top:12px}
+.conf article{display:grid;grid-template-columns:minmax(0,13em) minmax(0,1fr);gap:16px;border-top:1px solid var(--rule);padding-top:12px}
+.conf ul,.gen{margin:0;padding-left:18px}
+.conf li,.gen li{margin-bottom:6px}
+.muted{color:var(--sub)}
+.msg{color:var(--sub);font-size:14px;min-height:1.4em}
+.empty{padding:24px 4px;color:var(--sub)}
+.sum3{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0;font-size:15px}
+.sum3 b{white-space:nowrap}
+.st{display:inline-block;font-size:13px;font-weight:600;border-radius:4px;padding:0 6px;white-space:nowrap}
+.st.d{background:var(--panel);color:var(--sub)}
+.st.e{background:var(--azul);color:#fff}
+.st.p{border:1px dashed var(--azul);color:var(--azul)}
+tr.past td{color:var(--sub)}
+.cal{font-size:14px}
+.cal th,.cal td{padding:6px 8px;text-align:right;white-space:nowrap}
+.cal th:first-child,.cal td:first-child{text-align:left;position:sticky;left:0;background:var(--bg);white-space:normal;min-width:11em}
+.cal td.d{color:var(--sub)}
+.cal td.e{background:color-mix(in srgb,var(--azul) 16%,transparent);font-weight:700}
+.cal th.e{color:var(--azul)}
+.cal td.p{color:var(--azul)}
+.cal tr.grp td{font-weight:700;color:var(--sub);background:var(--panel);text-align:left}
+.cal tfoot td{font-weight:700;border-top:2px solid var(--ink)}
+.cal-wrap{border-left:1px solid var(--rule)}
+.form{display:grid;gap:4px;align-content:start}
+.form label{font-weight:600;font-size:14px;margin-top:10px;display:block}
+.form select,.form input{font:16px "Red Hat Text",sans-serif;min-height:44px;width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+.form .btn{margin:12px 0 0}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.prev{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin:14px 0 0;font-size:15px}
+.del{font:600 14px "Red Hat Text",sans-serif;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+.del.sure{border-color:#b42318;color:#fff;background:#b42318}
+#puerta{display:none;min-height:100vh}
+body.bloq #puerta{display:block}
+body.bloq>header,body.bloq>main,body.bloq>footer{display:none}
+.kform{display:grid;gap:8px;max-width:360px;margin-top:24px}
+.kform label{font-weight:600;font-size:14px}
+.kform input[type=password]{font:16px "Red Hat Text",sans-serif;min-height:44px;padding:0 12px;border:0;border-radius:8px}
+.kform .rec{font-weight:400;display:flex;gap:8px;align-items:center}
+.kform .btn{margin:6px 0 0;justify-self:start}
+.resp{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.resp label.del{display:inline-flex;align-items:center}
+.new{display:inline-block;font-size:12px;font-weight:600;color:var(--azul);border:1px solid var(--azul);border-radius:4px;padding:0 5px;margin-left:6px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.head{display:none}.row>summary,.foot{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px}.who,.bar{grid-column:1/-1}.n small{display:inline}.n{text-align:left}.foot>div:first-child{grid-column:1/-1}.foot>div:nth-child(2){display:none}.conf article{grid-template-columns:minmax(0,1fr);gap:4px}.btn{margin-left:0}table{font-size:13px}}
+@media(prefers-reduced-motion:no-preference){.bar span{transition:width .5s ease}}
+</style>
+</head>
+<body>
+<section id="puerta" class="band top">
+  <div class="in">
+    <p class="org">MYM Telecomunicaciones · planilla de técnicos</p>
+    <h1>Descuentos de técnicos</h1>
+    <p class="lead">Los nombres, DNI y montos están cifrados. Escribe la clave de los reportes de descuentos para abrirlos.</p>
+    <form id="k-form" class="kform">
+      <label for="k-clave">Clave</label>
+      <input type="password" id="k-clave" autocomplete="current-password" required>
+      <label class="rec"><input type="checkbox" id="k-rec"> Recordar en este navegador</label>
+      <button class="btn" type="submit">Abrir</button>
+      <p class="msg" id="k-msg" aria-live="polite" style="color:#dfe6f3"></p>
+    </form>
+  </div>
+</section>
+<header class="band top"><div class="in">
+  <p class="org">MYM Telecomunicaciones · planilla de técnicos</p>
+  <h1 id="titulo">Descuentos de la quincena</h1>
+  <p class="lead" id="lead"></p>
+  <div class="kpis" id="kpis"></div>
+</div></header>
+
+<main>
+<section class="band"><div class="in">
+  <div class="tools">
+    <div class="seg" role="group" aria-label="Filtrar">
+      <button id="f-todos" aria-pressed="true" data-f="todos">Todos</button>
+      <button id="f-desc" aria-pressed="false" data-f="desc">Listos</button>
+      <button id="f-conf" aria-pressed="false" data-f="conf">Por confirmar</button>
+    </div>
+    <input type="search" id="buscar" placeholder="Buscar técnico" aria-label="Buscar técnico">
+    <button class="btn" id="copiar">Copiar para Excel</button>
+  </div>
+  <p class="msg" id="msg" aria-live="polite"></p>
+  <div class="legend"><span><i style="background:var(--azul)"></i>Préstamos y adelantos</span><span><i style="background:var(--celeste)"></i>Alquiler de unidad</span><span>Toca un técnico para ver todos sus descuentos con fecha</span></div>
+  <div class="head"><div>Técnico</div><div></div><div class="n">Préstamos y otros</div><div class="n">Unidad</div><div class="n">Total</div></div>
+  <div class="list" id="lista"></div>
+  <div class="foot" id="pie"></div>
+</div></section>
+
+<section class="band" id="agregar" style="background:var(--panel)"><div class="in grid2">
+  <form id="nf" class="form" novalidate>
+    <h2>Agregar un descuento</h2>
+    <p class="muted" style="margin:0 0 4px">Se guarda en esta página y se suma a los totales y al calendario. Si son varias cuotas, el monto se reparte en quincenas seguidas.</p>
+    <label for="n-tec">Técnico</label>
+    <select id="n-tec"></select>
+    <div class="two">
+      <div><label for="n-tipo">Tipo</label>
+        <select id="n-tipo"><option>Adelanto</option><option>Préstamo</option><option>Herramientas o materiales</option><option>Alquiler de unidad</option><option>Otro</option></select></div>
+      <div><label for="n-monto">Monto total (S/)</label><input id="n-monto" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></div>
+    </div>
+    <label for="n-det">Detalle <span class="muted" style="font-weight:400">(opcional)</span></label>
+    <input id="n-det" type="text" maxlength="80" placeholder="Ej.: adelanto por depósito, llave perdida">
+    <div class="two">
+      <div><label for="n-cuo">Cuotas</label><select id="n-cuo"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+      <div><label for="n-fecha">Primera fecha de descuento</label><select id="n-fecha"></select></div>
+    </div>
+    <p class="prev" id="n-prev">Escribe el monto para ver las fechas de descuento.</p>
+    <div><button class="btn" id="n-guardar" type="submit">Guardar descuento</button></div>
+    <p class="msg" id="n-msg" aria-live="polite"></p>
+  </form>
+  <div>
+    <h2>Descuentos agregados aquí</h2>
+    <p class="muted" style="margin:0 0 12px" id="n-donde">No están en los Excel de origen: pásalos también a PRESTAMOS ACTUALIZADOS.xlsx, o pídele a Claude que los incluya al generar la próxima quincena.</p>
+    <div class="resp" id="n-resp" hidden>
+      <button type="button" class="del" id="n-bajar">Descargar respaldo</button>
+      <label class="del" for="n-cargar">Cargar respaldo<input type="file" id="n-cargar" accept=".json,application/json" hidden></label>
+    </div>
+    <div class="scroll"><table id="n-lista"></table></div>
+  </div>
+</div></section>
+
+<section class="band" style="border-top:1px solid var(--rule)"><div class="in">
+  <h2>Calendario de descuentos por fecha</h2>
+  <p class="muted" style="margin:0 0 12px">Todo lo descontado y por descontar: cuotas de préstamos, alquiler de unidad y otros descuentos de la hoja de unidades. Las fechas anteriores al corte se dan por descontadas según el cronograma de PRESTAMOS.</p>
+  <div class="legend"><span><i style="background:var(--rule)"></i>Descontado</span><span><i style="background:var(--azul)"></i>Este corte</span><span><i style="border:2px dashed var(--azul)"></i>Pendiente</span></div>
+  <div class="scroll cal-wrap"><table class="cal" id="cal"></table></div>
+</div></section>
+
+<section class="band" style="background:var(--panel)"><div class="in">
+  <h2 id="t-conf">Antes de descontar, confirma estos casos</h2>
+  <p class="muted" style="margin:0">Son diferencias o datos que faltan en los Excel. El total de arriba no los incluye.</p>
+  <div class="conf" id="conf"></div>
+</div></section>
+
+<section class="band"><div class="in grid2">
+  <div>
+    <h2 id="t-control">Control del 15/11</h2>
+    <p class="muted" style="margin:0 0 12px">Lo que mandaba el cronograma de préstamos frente a lo que descontó la hoja de unidades. Los de sueldo fijo no están en esa hoja.</p>
+    <div class="scroll"><table id="control"></table></div>
+  </div>
+  <div>
+    <h2>Otros avisos de la hoja de préstamos</h2>
+    <ul class="gen" id="generales"></ul>
+  </div>
+</div></section>
+</main>
+
+<footer class="band" style="border-top:1px solid var(--rule)"><div class="in muted" style="font-size:14px">
+  Fuente: PRESTAMOS ACTUALIZADOS.xlsx (hojas Datos y Prestamos) y desacuento de unidades técnicos.xlsx (Descuento de carros). Generado con descuentos_quincena.py. <span id="aviso-dni"></span>
+</div></footer>
+
+<script>
+{
+const DATOS = /*DATOS*/null;
+function iniciar(D) {
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sol = v => 'S/ ' + Number(v || 0).toLocaleString('es-PE', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const solc = v => v ? sol(v) : '–';
+const r2 = v => Math.round(v * 100) / 100;
+const fdm = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);
+const est = f => f < D.corte_iso ? 'Descontado' : f === D.corte_iso ? 'Este corte' : 'Pendiente';
+const sum = (a, k) => a.reduce((s, t) => s + t[k], 0);
+const $ = id => document.getElementById(id);
+const UNIDAD = 'Alquiler de unidad';
+const TIPOS = ['Adelanto', 'Préstamo', 'Herramientas o materiales', UNIDAD, 'Otro'];
+
+const BASE = D.tecnicos.map(t => ({...t, conf: t.notas.length > 0, base: t.movs, p0: t.prestamos, u0: t.unidad}));
+const NOMBRES = BASE.map(t => t.nombre).sort((a, b) => a.localeCompare(b));
+let nuevos = [], T = [], max = 1, filtro = 'todos', q = '';
+
+$('aviso-dni').textContent = BASE.some(t => t.dni)
+  ? 'Contiene DNI: compártelo solo con quien hace la planilla.'
+  : 'Versión sin DNI; el Excel generado junto a esta página los incluye. Igual muestra montos personales: compártela solo con quien hace la planilla.';
+document.title = 'Descuentos técnicos ' + D.corte.slice(0, 5);
+
+// cuotas de un descuento agregado: reparte el monto; la última absorbe el redondeo
+const cuotasDe = n => { const k = n.fechas.length, c = r2(n.monto / k); return n.fechas.map((f, i) => ({f, imp: i === k - 1 ? r2(n.monto - c * (k - 1)) : c})); };
+
+function armarT() {
+  T = BASE.map(t => {
+    const extra = nuevos.filter(n => n.tecnico === t.nombre).flatMap(n => cuotasDe(n).map((c, i) => ({
+      fecha: c.f, tipo: n.tipo, concepto: n.tipo + (n.detalle ? ': ' + n.detalle : ''), n: (i + 1) + ' de ' + n.fechas.length,
+      monto: n.monto, importe: c.imp, fila: null, estado: est(c.f), nuevo: true})));
+    const movs = [...t.base, ...extra].sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
+    const enCorte = extra.filter(m => m.fecha === D.corte_iso);
+    const unidad = r2(t.u0 + enCorte.filter(m => m.tipo === UNIDAD).reduce((s, m) => s + m.importe, 0));
+    const prestamos = r2(t.p0 + enCorte.filter(m => m.tipo !== UNIDAD).reduce((s, m) => s + m.importe, 0));
+    return {...t, movs, prestamos, unidad, total: r2(prestamos + unidad)};
+  }).sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre));
+  max = Math.max(...T.map(t => t.total), 1);
+}
+
+function pintarCabecera() {
+  $('titulo').textContent = `Descuentos al ${D.corte}: ${sol(sum(T, 'total'))} en ${T.filter(t => t.total > 0).length} técnicos`;
+  $('lead').textContent = `${T.filter(t => t.conf).length} de ${T.length} técnicos tienen algo que confirmar antes de descontar; están marcados en ámbar y explicados más abajo. El resto se puede descontar tal cual.` +
+    (nuevos.length ? ` Incluye ${nuevos.length} descuento${nuevos.length > 1 ? 's' : ''} agregado${nuevos.length > 1 ? 's' : ''} en esta página.` : '');
+  $('kpis').innerHTML = [
+    [sum(T, 'prestamos'), 'Préstamos y otros', 'var(--azul)'],
+    [sum(T, 'unidad'), 'Alquiler de unidad', 'var(--celeste)'],
+    [T.filter(t => !t.conf).reduce((s, t) => s + t.total, 0), 'Listo para descontar', ''],
+    [T.filter(t => t.conf).reduce((s, t) => s + t.total, 0), 'Monto en casos por confirmar', ''],
+  ].map(([v, l, c]) => `<div class="kpi"><b>${sol(v)}</b><span>${c ? `<i style="background:${c}"></i>` : ''}${l}</span></div>`).join('');
+}
+
+const ST = {'Descontado': ['d', 'Descontado'], 'Este corte': ['e', 'Se descuenta el ' + D.corte.slice(0, 5)], 'Pendiente': ['p', 'Pendiente']};
+const porEstado = (movs, e) => movs.filter(m => m.estado === e).reduce((s, m) => s + m.importe, 0);
+const historialHTML = t => t.movs.length ? `<p class="sum3"><span>Ya descontado <b>${sol(porEstado(t.movs, 'Descontado'))}</b></span><span>Este corte <b>${sol(porEstado(t.movs, 'Este corte'))}</b></span><span>Pendiente después <b>${sol(porEstado(t.movs, 'Pendiente'))}</b></span></p>
+  <div class="scroll"><table><thead><tr><th>Fecha de descuento</th><th>Concepto</th><th class="n">Monto total</th><th>Cuota</th><th class="n">Importe</th><th>Estado</th></tr></thead><tbody>${
+  t.movs.map(m => `<tr class="${m.estado === 'Descontado' ? 'past' : ''}"><td style="white-space:nowrap">${fdm(m.fecha)}</td><td>${esc(m.concepto)}${m.fila ? ` <span class="muted">(fila ${esc(m.fila)})</span>` : ''}${m.nuevo ? '<span class="new">Agregado</span>' : ''}</td><td class="n">${m.monto ? sol(m.monto) : ''}</td><td style="white-space:nowrap">${esc(m.n)}</td><td class="n">${sol(m.importe)}</td><td><span class="st ${ST[m.estado][0]}">${ST[m.estado][1]}</span></td></tr>`).join('')}</tbody></table></div>`
+  : '<p class="muted" style="margin:0">No tiene préstamos ni descuentos registrados.</p>';
+
+function pintar() {
+  const abiertos = new Set([...document.querySelectorAll('.row[open]')].map(d => d.dataset.n));
+  const v = T.filter(t => (filtro === 'todos' || (filtro === 'conf') === t.conf) && (!q || (t.nombre + ' ' + (t.dni || '')).toLowerCase().includes(q)));
+  $('lista').innerHTML = v.length ? v.map(t => `
+    <details class="row" data-n="${esc(t.nombre)}"${abiertos.has(t.nombre) ? ' open' : ''}><summary>
+      <div class="who"><b>${esc(t.nombre)}${t.conf ? '<span class="tag">Confirmar</span>' : ''}</b><small>${t.dni ? 'DNI ' + esc(t.dni) + ' · ' : ''}${esc(t.modalidad)} · ${esc(t.zona)}${t.placa ? ' · ' + esc(t.placa) : ''}</small></div>
+      <div class="bar" aria-hidden="true"><span style="width:${t.prestamos / max * 100}%;background:var(--azul)"></span><span style="width:${t.unidad / max * 100}%;background:var(--celeste)"></span></div>
+      <div class="n"><small>Préstamos y otros</small>${solc(t.prestamos)}</div>
+      <div class="n"><small>Unidad</small>${solc(t.unidad)}</div>
+      <div class="n t"><small>Total</small>${solc(t.total)}</div>
+    </summary><div class="det">${historialHTML(t)}</div></details>`).join('')
+    : '<p class="empty">Ningún técnico coincide con el filtro.</p>';
+  $('pie').innerHTML = `<div>Total (${v.length})</div><div></div><div class="n"><small>Préstamos y otros</small>${sol(sum(v, 'prestamos'))}</div><div class="n"><small>Unidad</small>${sol(sum(v, 'unidad'))}</div><div class="n"><small>Total</small>${sol(sum(v, 'total'))}</div>`;
+}
+
+function pintarCal() {
+  const quien = [...T].filter(t => t.movs.length).sort((a, b) => a.nombre.localeCompare(b.nombre)).concat(D.ex.map(e => ({...e, exp: true})));
+  const fechas = [...new Set(quien.flatMap(p => p.movs.map(m => m.fecha)))].sort();
+  const cls = f => f < D.corte_iso ? 'd' : f === D.corte_iso ? 'e' : 'p';
+  const celda = (p, f) => p.movs.filter(m => m.fecha === f).reduce((s, m) => s + m.importe, 0);
+  const fila = p => `<tr><td>${esc(p.nombre)}</td>${fechas.map(f => { const v = celda(p, f); return `<td class="${cls(f)}">${v ? sol(v).slice(3) : ''}</td>`; }).join('')}<td><b>${sol(p.movs.reduce((s, m) => s + m.importe, 0)).slice(3)}</b></td></tr>`;
+  const act = quien.filter(p => !p.exp), exs = quien.filter(p => p.exp);
+  $('cal').innerHTML = `<thead><tr><th>Técnico (S/)</th>${fechas.map(f => `<th class="${cls(f)}">${fdm(f).slice(0, 5)}${f.slice(0, 4) !== D.corte_iso.slice(0, 4) ? '/' + f.slice(2, 4) : ''}</th>`).join('')}<th>Total</th></tr></thead>
+    <tbody>${act.map(fila).join('')}${exs.length ? `<tr class="grp"><td colspan="${fechas.length + 2}">Ya no figuran en la planilla</td></tr>${exs.map(fila).join('')}` : ''}</tbody>
+    <tfoot><tr><td>Total por fecha</td>${fechas.map(f => `<td class="${cls(f)}">${sol(quien.reduce((s, p) => s + celda(p, f), 0)).slice(3)}</td>`).join('')}<td>${sol(quien.reduce((s, p) => s + p.movs.reduce((a, m) => a + m.importe, 0), 0)).slice(3)}</td></tr></tfoot>`;
+}
+
+let puedeBorrar = false;
+function pintarNuevos() {
+  $('n-lista').innerHTML = nuevos.length ? `<thead><tr><th>Técnico</th><th>Descuento</th><th class="n">Monto</th><th>Fechas</th><th></th></tr></thead><tbody>${
+    [...nuevos].reverse().map(n => `<tr><td>${esc(n.tecnico)}</td><td>${esc(n.tipo)}${n.detalle ? '<br><span class="muted">' + esc(n.detalle) + '</span>' : ''}</td><td class="n">${sol(n.monto)}</td><td>${cuotasDe(n).map(c => `<span style="white-space:nowrap">${fdm(c.f).slice(0, 5)}: ${sol(c.imp).slice(3)}</span>`).join('<br>')}</td><td>${puedeBorrar ? `<button type="button" class="del" data-id="${esc(n.id)}">Eliminar</button>` : ''}</td></tr>`).join('')}</tbody>`
+    : '<tbody><tr><td class="muted">Todavía no se agregó ningún descuento.</td></tr></tbody>';
+}
+
+function todo() { armarT(); pintarCabecera(); pintar(); pintarCal(); pintarNuevos(); }
+todo();
+
+for (const b of document.querySelectorAll('.seg button')) b.addEventListener('click', () => {
+  filtro = b.dataset.f;
+  for (const o of document.querySelectorAll('.seg button')) o.setAttribute('aria-pressed', o === b);
+  pintar();
+});
+$('buscar').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); pintar(); });
+
+$('copiar').addEventListener('click', async () => {
+  const conDni = T.some(t => t.dni);
+  const filas = [(conDni ? ['DNI'] : []).concat(['Técnico', 'Modalidad', 'Préstamos y otros', 'Unidad', 'Total', 'Estado'])].concat(
+    T.map(t => (conDni ? [t.dni] : []).concat([t.nombre, t.modalidad, t.prestamos.toFixed(2), t.unidad.toFixed(2), t.total.toFixed(2), t.conf ? 'Por confirmar' : (t.total ? 'Descontar' : 'Sin descuento')])));
+  try { await navigator.clipboard.writeText(filas.map(f => f.join('\t')).join('\n')); $('msg').textContent = 'Copiado: pégalo en Excel en la celda A1.'; }
+  catch (e) { $('msg').textContent = 'El navegador no dejó copiar. Usa el Excel generado junto a esta página.'; }
+});
+
+const conf = BASE.filter(t => t.conf);
+$('t-conf').textContent = `Antes de descontar, confirma estos ${conf.length} casos`;
+$('conf').innerHTML = conf.map(t => `<article><div><b>${esc(t.nombre)}</b><br><span class="muted">${t.p0 + t.u0 ? 'Calculado: ' + sol(t.p0 + t.u0) : 'Sin monto calculado'}</span></div><ul>${t.notas.map(n => `<li>${esc(n)}</li>`).join('')}</ul></article>`).join('');
+
+$('t-control').textContent = 'Control del ' + D.previo;
+const ctl = BASE.filter(t => t.control.programado || t.control.hoja !== null).sort((a, b) => a.nombre.localeCompare(b.nombre));
+$('control').innerHTML = `<thead><tr><th>Técnico</th><th class="n">Cronograma</th><th class="n">Descontado</th><th class="n">Diferencia</th></tr></thead><tbody>${
+  ctl.map(t => { const c = t.control, d = c.hoja === null ? null : r2(c.hoja - c.programado);
+    return `<tr><td>${esc(t.nombre)}</td><td class="n">${sol(c.programado)}</td><td class="n">${c.hoja === null ? '<span class="muted">no figura</span>' : sol(c.hoja)}</td><td class="n${d ? ' diff' : ''}">${d === null ? '' : d ? sol(d) : '–'}</td></tr>`; }).join('')}</tbody>`;
+$('generales').innerHTML = D.generales.map(g => `<li>${esc(g)}</li>`).join('') || '<li class="muted">Sin avisos.</li>';
+
+// ---------- formulario de descuentos nuevos
+const QUIN = [];
+{
+  const fin = new Date(+D.corte_iso.slice(0, 4), +D.corte_iso.slice(5, 7) - 1 + 8, 1);
+  for (let d = new Date(2026, 7, 1); d < fin; d.setMonth(d.getMonth() + 1)) {
+    const y = d.getFullYear(), m = d.getMonth(), ult = new Date(y, m + 1, 0).getDate(), mm = String(m + 1).padStart(2, '0');
+    QUIN.push(`${y}-${mm}-15`, `${y}-${mm}-${String(Math.min(30, ult)).padStart(2, '0')}`);
+  }
+}
+$('n-tec').innerHTML = NOMBRES.map(n => `<option>${esc(n)}</option>`).join('');
+$('n-fecha').innerHTML = QUIN.map(f => `<option value="${f}"${f === D.corte_iso ? ' selected' : ''}>${fdm(f)}${f === D.corte_iso ? ' (este corte)' : ''}</option>`).join('');
+
+function leerForm() {
+  const monto = r2(parseFloat($('n-monto').value));
+  const k = +$('n-cuo').value, i0 = QUIN.indexOf($('n-fecha').value);
+  return {tecnico: $('n-tec').value, tipo: $('n-tipo').value, detalle: $('n-det').value.trim().slice(0, 80),
+          monto, cuotas: k, fechas: QUIN.slice(i0, i0 + k)};
+}
+function previa() {
+  const n = leerForm();
+  if (!(n.monto > 0)) { $('n-prev').textContent = 'Escribe el monto para ver las fechas de descuento.'; return; }
+  const cs = cuotasDe(n);
+  $('n-prev').textContent = `Se descontará a ${n.tecnico}: ` + cs.map(c => `${sol(c.imp)} el ${fdm(c.f)}`).join(', ') + '.' +
+    (cs.some(c => c.f < D.corte_iso) ? ' Las fechas anteriores al corte quedarán como ya descontadas.' : '');
+}
+for (const id of ['n-tec', 'n-tipo', 'n-monto', 'n-cuo', 'n-fecha']) $(id).addEventListener('input', previa);
+
+const limpio = (id, x) => {
+  if (!x || typeof x !== 'object') return null;
+  const monto = Number(x.monto), fechas = Array.isArray(x.fechas) ? x.fechas.filter(f => typeof f === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f)).slice(0, 12) : [];
+  if (!NOMBRES.includes(x.tecnico) || !(monto > 0 && monto < 1e6) || !fechas.length) return null;
+  return {id, tecnico: x.tecnico, tipo: TIPOS.includes(x.tipo) ? x.tipo : 'Otro', detalle: String(x.detalle || '').slice(0, 80),
+          monto: r2(monto), fechas, creado: String(x.creado || '')};
+};
+
+// Dónde se guardan los descuentos agregados: la base compartida de claude.ai si existe;
+// si no (GitHub Pages), este navegador, con respaldo descargable.
+const LS = 'mym.descuentosQuincena.nuevos';
+function almacenLocal() {
+  let oyente = null;
+  const leer = () => { try { const a = JSON.parse(localStorage.getItem(LS) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+  const grabar = a => { localStorage.setItem(LS, JSON.stringify(a)); if (oyente) oyente(a, false); };
+  window.addEventListener('storage', e => { if (e.key === LS && oyente) oyente(leer(), false); });
+  return {local: true, leer,
+    escuchar(fn) { oyente = fn; fn(leer(), false); return () => {}; },
+    async agregar(n) { const a = leer(); a.push({...n, id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)}); grabar(a); },
+    async borrar(id) { grabar(leer().filter(x => x.id !== id)); },
+    importar(lista) { const a = leer(), ids = new Set(a.map(x => x.id)); let k = 0;
+      for (const x of lista) if (x && typeof x.id === 'string' && !ids.has(x.id) && limpio(x.id, x)) { a.push(x); ids.add(x.id); k++; }
+      grabar(a); return k; }};
+}
+function almacenDb(db) {
+  const col = db.collection('descuentos_nuevos');
+  return {local: false,
+    escuchar: (fn, err) => col.orderBy('creado').onSnapshot(s => fn(s.docs.map(d => ({...d.data(), id: d.id})), s.metadata.fromCache), err),
+    agregar: n => col.add(n), borrar: id => col.doc(id).delete()};
+}
+
+(async () => {
+  const boton = $('n-guardar'), msg = $('n-msg');
+  boton.disabled = true;
+  msg.textContent = 'Conectando para guardar…';
+  let db = null;
+  try { db = window.claude && window.claude.use ? await window.claude.use('db') : null; } catch (e) { db = null; }
+  let alm;
+  if (db) alm = almacenDb(db);
+  else {
+    try { localStorage.setItem(LS + '.prueba', '1'); localStorage.removeItem(LS + '.prueba'); alm = almacenLocal(); }
+    catch (e) { msg.textContent = 'Este navegador no deja guardar datos: no se pueden agregar descuentos aquí.'; return; }
+    $('n-donde').textContent = 'Se guardan en este navegador. Descarga el respaldo y envíalo para pasarlos a PRESTAMOS ACTUALIZADOS.xlsx; en otro equipo, cárgalo con "Cargar respaldo".';
+    $('n-resp').hidden = false;
+    $('n-bajar').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify({tipo: 'mym-descuentos-quincena', exportado: new Date().toISOString(), descuentos: alm.leer()}, null, 1)], {type: 'application/json'});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'descuentos_agregados_' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    });
+    $('n-cargar').addEventListener('change', async e => {
+      const f = e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      try { const j = JSON.parse(await f.text()); const k = alm.importar(Array.isArray(j) ? j : j.descuentos || []); msg.textContent = k ? `Se cargaron ${k} descuento(s) del respaldo.` : 'El respaldo no trae descuentos nuevos.'; }
+      catch (err) { msg.textContent = 'Ese archivo no es un respaldo válido.'; }
+    });
+  }
+  puedeBorrar = true;
+  boton.disabled = false;
+  msg.textContent = '';
+  const espera = alm.local ? null : setTimeout(() => { msg.textContent = 'No se pudieron leer los descuentos agregados todavía; los totales muestran solo los de los Excel.'; }, 10000);
+  const parar = alm.escuchar((lista, cache) => {
+    if (!cache && espera) { clearTimeout(espera); if (msg.textContent.startsWith('No se pudieron')) msg.textContent = ''; }
+    nuevos = lista.map(x => limpio(x.id, x)).filter(Boolean).sort((a, b) => a.creado < b.creado ? -1 : 1);
+    todo();
+  }, err => { clearTimeout(espera); msg.textContent = 'Se perdió la conexión con los descuentos agregados (' + err.code + ').'; });
+
+  $('nf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const n = leerForm();
+    if (!(n.monto > 0)) { msg.textContent = 'Falta el monto.'; $('n-monto').focus(); return; }
+    if (n.fechas.length < n.cuotas) { msg.textContent = 'No hay suficientes quincenas después de esa fecha: elige una fecha anterior o menos cuotas.'; return; }
+    boton.disabled = true;
+    msg.textContent = 'Guardando…';
+    try {
+      await alm.agregar({...n, creado: new Date().toISOString()});
+      msg.textContent = `Guardado: ${n.tipo.toLowerCase()} de ${sol(n.monto)} para ${n.tecnico}.`;
+      $('n-monto').value = ''; $('n-det').value = ''; previa();
+    } catch (err) {
+      msg.textContent = err && err.code === 'invalid_argument' ? 'Tu acceso a esta página no permite guardar.' : 'No se pudo guardar. Intenta de nuevo.';
+    }
+    boton.disabled = false;
+  });
+
+  $('n-lista').addEventListener('click', async e => {
+    const b = e.target.closest('.del');
+    if (!b) return;
+    if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = '¿Eliminar? Sí'; return; }
+    b.disabled = true;
+    try { await alm.borrar(b.dataset.id); msg.textContent = 'Descuento eliminado.'; }
+    catch (err) { msg.textContent = 'No se pudo eliminar.'; b.disabled = false; }
+  });
+  window.addEventListener('pagehide', () => parar());
+})();
+}
+
+// ---------- arranque: datos incrustados (claude.ai) o cifrados en datos.enc (GitHub Pages)
+const CLAVE_RECORDADA = 'mym.descuentos.clave';
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function descifrar(cif, clave) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(clave), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({name: 'PBKDF2', salt: bytes(cif.salt), iterations: cif.it, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: bytes(cif.iv)}, key, bytes(cif.data))));
+}
+if (DATOS) iniciar(DATOS);
+else (async () => {
+  document.body.classList.add('bloq');
+  const m = document.getElementById('k-msg');
+  let cif = null;
+  try { const r = await fetch('datos.enc', {cache: 'no-store'}); if (r.ok) cif = await r.json(); } catch (e) {}
+  if (!cif) { m.textContent = 'No se encontraron los datos de esta quincena.'; return; }
+  const abrir = async (clave, recordar) => {
+    const d = await descifrar(cif, clave);
+    try { if (recordar) localStorage.setItem(CLAVE_RECORDADA, clave); else if (recordar === false) localStorage.removeItem(CLAVE_RECORDADA); } catch (e) {}
+    document.body.classList.remove('bloq');
+    iniciar(d);
+  };
+  let guardada = null;
+  try { guardada = localStorage.getItem(CLAVE_RECORDADA); } catch (e) {}
+  if (guardada) { try { await abrir(guardada); return; } catch (e) { m.textContent = 'La clave recordada no abre esta quincena: escríbela de nuevo.'; } }
+  document.getElementById('k-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    m.textContent = 'Abriendo…';
+    try { await abrir(document.getElementById('k-clave').value, document.getElementById('k-rec').checked); document.getElementById('k-clave').value = ''; }
+    catch (err) { m.textContent = 'Clave incorrecta.'; }
+  });
+  document.getElementById('k-clave').focus();
+})();
+}
+</script>
+</body>
+</html>
