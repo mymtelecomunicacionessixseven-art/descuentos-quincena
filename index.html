@@ -231,7 +231,12 @@ const TIPOS = ['Adelanto', 'Préstamo', 'Herramientas o materiales', UNIDAD, 'Ot
 
 const BASE = D.tecnicos.map(t => ({...t, conf: t.notas.length > 0, base: t.movs, p0: t.prestamos, u0: t.unidad}));
 const NOMBRES = BASE.map(t => t.nombre).sort((a, b) => a.localeCompare(b));
-let nuevos = [], T = [], max = 1, filtro = 'todos', q = '';
+let nuevos = [], reprog = [], T = [], max = 1, filtro = 'todos', q = '';
+// Cambios de fecha hechos en la liquidación de bonos (espacio compartido "quincena"): solo préstamos y alquiler de unidad,
+// que son los que vienen de esta página; pérdida y herramientas se manejan en la liquidación.
+const normN = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z ]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+const limpiarRep = l => (Array.isArray(l) ? l : []).filter(x => x && typeof x.tecnico === 'string' && (x.concepto === 'prest' || x.concepto === 'alq') && +x.monto > 0 && +x.monto < 1e6 && /^\d{4}-\d{2}-\d{2}$/.test(x.de || '') && /^\d{4}-\d{2}-\d{2}$/.test(x.a || '') && x.de !== x.a)
+  .map(x => ({tecnico: x.tecnico, concepto: x.concepto, monto: r2(+x.monto), de: x.de, a: x.a, motivo: String(x.motivo || '').slice(0, 120)}));
 
 $('aviso-dni').textContent = BASE.some(t => t.dni)
   ? 'Contiene DNI: compártelo solo con quien hace la planilla.'
@@ -246,6 +251,12 @@ function armarT() {
     const extra = nuevos.filter(n => n.tecnico === t.nombre).flatMap(n => cuotasDe(n).map((c, i) => ({
       fecha: c.f, tipo: n.tipo, concepto: n.tipo + (n.detalle ? ': ' + n.detalle : ''), n: (i + 1) + ' de ' + n.fechas.length,
       monto: n.monto, importe: c.imp, fila: null, estado: est(c.f), nuevo: true})));
+    const nt = normN(t.nombre), qn = x => x.concepto === 'alq' ? UNIDAD : 'Préstamo';
+    for (const x of reprog) if (normN(x.tecnico) === nt) {
+      const mot = x.motivo ? ' (' + x.motivo + ')' : '';
+      extra.push({fecha: x.de, tipo: qn(x), concepto: (x.concepto === 'alq' ? 'Alquiler de unidad' : 'Préstamos') + ' pasa al ' + fdm(x.a) + mot, n: '', monto: null, importe: -x.monto, fila: null, estado: est(x.de), cambio: true});
+      extra.push({fecha: x.a, tipo: qn(x), concepto: (x.concepto === 'alq' ? 'Alquiler de unidad' : 'Préstamos') + ' que venía del ' + fdm(x.de) + mot, n: '', monto: null, importe: x.monto, fila: null, estado: est(x.a), cambio: true});
+    }
     const movs = [...t.base, ...extra].sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
     const enCorte = extra.filter(m => m.fecha === D.corte_iso);
     const unidad = r2(t.u0 + enCorte.filter(m => m.tipo === UNIDAD).reduce((s, m) => s + m.importe, 0));
@@ -271,7 +282,7 @@ const ST = {'Descontado': ['d', 'Descontado'], 'Este corte': ['e', 'Se descuenta
 const porEstado = (movs, e) => movs.filter(m => m.estado === e).reduce((s, m) => s + m.importe, 0);
 const historialHTML = t => t.movs.length ? `<p class="sum3"><span>Ya descontado <b>${sol(porEstado(t.movs, 'Descontado'))}</b></span><span>Este corte <b>${sol(porEstado(t.movs, 'Este corte'))}</b></span><span>Pendiente después <b>${sol(porEstado(t.movs, 'Pendiente'))}</b></span></p>
   <div class="scroll"><table><thead><tr><th>Fecha de descuento</th><th>Concepto</th><th class="n">Monto total</th><th>Cuota</th><th class="n">Importe</th><th>Estado</th></tr></thead><tbody>${
-  t.movs.map(m => `<tr class="${m.estado === 'Descontado' ? 'past' : ''}"><td style="white-space:nowrap">${fdm(m.fecha)}</td><td>${esc(m.concepto)}${m.fila ? ` <span class="muted">(fila ${esc(m.fila)})</span>` : ''}${m.nuevo ? '<span class="new">Agregado</span>' : ''}</td><td class="n">${m.monto ? sol(m.monto) : ''}</td><td style="white-space:nowrap">${esc(m.n)}</td><td class="n">${sol(m.importe)}</td><td><span class="st ${ST[m.estado][0]}">${ST[m.estado][1]}</span></td></tr>`).join('')}</tbody></table></div>`
+  t.movs.map(m => `<tr class="${m.estado === 'Descontado' ? 'past' : ''}"><td style="white-space:nowrap">${fdm(m.fecha)}</td><td>${esc(m.concepto)}${m.fila ? ` <span class="muted">(fila ${esc(m.fila)})</span>` : ''}${m.nuevo ? '<span class="new">Agregado</span>' : ''}${m.cambio ? '<span class="new">Cambio de fecha</span>' : ''}</td><td class="n">${m.monto ? sol(m.monto) : ''}</td><td style="white-space:nowrap">${esc(m.n)}</td><td class="n">${sol(m.importe)}</td><td><span class="st ${ST[m.estado][0]}">${ST[m.estado][1]}</span></td></tr>`).join('')}</tbody></table></div>`
   : '<p class="muted" style="margin:0">No tiene préstamos ni descuentos registrados.</p>';
 
 function pintar() {
@@ -397,16 +408,17 @@ async function almacenServidor(clave) {
   let loc = []; try { loc = JSON.parse(localStorage.getItem(LS) || '[]'); if (!Array.isArray(loc)) loc = []; } catch (e) {}
   if (localStorage.getItem(MIG) !== '1' && loc.length) {
     const ids = new Set(((r.datos && r.datos.nuevos) || []).map(x => x.id));
-    if (loc.some(x => !ids.has(x.id))) await s.mutar(d => { const a = (d && d.nuevos) || []; const ya = new Set(a.map(x => x.id)); return {nuevos: [...a, ...loc.filter(x => !ya.has(x.id))]}; });
+    if (loc.some(x => !ids.has(x.id))) await s.mutar(d => { const a = (d && d.nuevos) || []; const ya = new Set(a.map(x => x.id)); return {...(d || {}), nuevos: [...a, ...loc.filter(x => !ya.has(x.id))]}; });
   }
   try { localStorage.setItem(MIG, '1'); } catch (e) {}
   let oyente = null, timer = null, ultimo = null;
-  const tick = async () => { try { const x = await s.leer(); const lista = (x.datos && x.datos.nuevos) || []; const j = JSON.stringify(lista);
-    try { localStorage.setItem(LS, j); } catch (e) {} if (j !== ultimo) { ultimo = j; if (oyente) oyente(lista, false); } } catch (e) {} };
+  const tick = async () => { try { const x = await s.leer(); const lista = (x.datos && x.datos.nuevos) || [], rep = (x.datos && x.datos.reprog) || [];
+    const j = JSON.stringify([lista, rep]);
+    try { localStorage.setItem(LS, JSON.stringify(lista)); } catch (e) {} if (j !== ultimo) { ultimo = j; if (oyente) oyente(lista, false, rep); } } catch (e) {} };
   return {local: false, servidor: true,
     escuchar(fn) { oyente = fn; tick(); timer = setInterval(tick, 15000); return () => clearInterval(timer); },
-    async agregar(n) { await s.mutar(d => ({nuevos: [...((d && d.nuevos) || []), {...n, id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)}]})); await tick(); },
-    async borrar(id) { await s.mutar(d => ({nuevos: ((d && d.nuevos) || []).filter(x => x.id !== id)})); await tick(); }};
+    async agregar(n) { await s.mutar(d => ({...(d || {}), nuevos: [...((d && d.nuevos) || []), {...n, id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)}]})); await tick(); },
+    async borrar(id) { await s.mutar(d => ({...(d || {}), nuevos: ((d && d.nuevos) || []).filter(x => x.id !== id)})); await tick(); }};
 }
 function almacenDb(db) {
   const col = db.collection('descuentos_nuevos');
@@ -447,8 +459,9 @@ function almacenDb(db) {
   boton.disabled = false;
   msg.textContent = '';
   const espera = alm.local ? null : setTimeout(() => { msg.textContent = 'No se pudieron leer los descuentos agregados todavía; los totales muestran solo los de los Excel.'; }, 10000);
-  const parar = alm.escuchar((lista, cache) => {
+  const parar = alm.escuchar((lista, cache, rep) => {
     if (!cache && espera) { clearTimeout(espera); if (msg.textContent.startsWith('No se pudieron')) msg.textContent = ''; }
+    if (rep) reprog = limpiarRep(rep);
     nuevos = lista.map(x => limpio(x.id, x)).filter(Boolean).sort((a, b) => a.creado < b.creado ? -1 : 1);
     todo();
   }, err => { clearTimeout(espera); msg.textContent = 'Se perdió la conexión con los descuentos agregados (' + err.code + ').'; });
