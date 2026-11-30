@@ -106,6 +106,7 @@ body.bloq>header,body.bloq>main,body.bloq>footer{display:none}
 .kform .btn{margin:6px 0 0;justify-self:start}
 .resp{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .resp label.del{display:inline-flex;align-items:center}
+.area{font-weight:600;color:#4b2a86}
 .new{display:inline-block;font-size:12px;font-weight:600;color:var(--azul);border:1px solid var(--azul);border-radius:4px;padding:0 5px;margin-left:6px}
 @media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:640px){.head{display:none}.row>summary,.foot{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px}.who,.bar{grid-column:1/-1}.n small{display:inline}.n{text-align:left}.foot>div:first-child{grid-column:1/-1}.foot>div:nth-child(2){display:none}.conf article{grid-template-columns:minmax(0,1fr);gap:4px}.btn{margin-left:0}table{font-size:13px}}
@@ -142,12 +143,12 @@ body.bloq>header,body.bloq>main,body.bloq>footer{display:none}
       <button id="f-desc" aria-pressed="false" data-f="desc">Listos</button>
       <button id="f-conf" aria-pressed="false" data-f="conf">Por confirmar</button>
     </div>
-    <input type="search" id="buscar" placeholder="Buscar técnico" aria-label="Buscar técnico">
+    <input type="search" id="buscar" placeholder="Buscar persona" aria-label="Buscar persona">
     <button class="btn" id="copiar">Copiar para Excel</button>
   </div>
   <p class="msg" id="msg" aria-live="polite"></p>
-  <div class="legend"><span><i style="background:var(--azul)"></i>Préstamos y adelantos</span><span><i style="background:var(--celeste)"></i>Alquiler de unidad</span><span>Toca un técnico para ver todos sus descuentos con fecha</span></div>
-  <div class="head"><div>Técnico</div><div></div><div class="n">Préstamos y otros</div><div class="n">Unidad</div><div class="n">Total</div></div>
+  <div class="legend"><span><i style="background:var(--azul)"></i>Préstamos y adelantos</span><span><i style="background:var(--celeste)"></i>Alquiler de unidad</span><span>Toca una persona para ver todos sus descuentos con fecha</span></div>
+  <div class="head"><div>Personal</div><div></div><div class="n">Préstamos y otros</div><div class="n">Unidad</div><div class="n">Total</div></div>
   <div class="list" id="lista"></div>
   <div class="foot" id="pie"></div>
 </div></section>
@@ -156,7 +157,7 @@ body.bloq>header,body.bloq>main,body.bloq>footer{display:none}
   <form id="nf" class="form" novalidate>
     <h2>Agregar un descuento</h2>
     <p class="muted" style="margin:0 0 4px">Se guarda en esta página y se suma a los totales y al calendario. Si son varias cuotas, el monto se reparte en quincenas seguidas.</p>
-    <label for="n-tec">Técnico</label>
+    <label for="n-tec">Persona</label>
     <select id="n-tec"></select>
     <div class="two">
       <div><label for="n-tipo">Tipo</label>
@@ -267,8 +268,8 @@ function armarT() {
 }
 
 function pintarCabecera() {
-  $('titulo').textContent = `Descuentos al ${D.corte}: ${sol(sum(T, 'total'))} en ${T.filter(t => t.total > 0).length} técnicos`;
-  $('lead').textContent = `${T.filter(t => t.conf).length} de ${T.length} técnicos tienen algo que confirmar antes de descontar; están marcados en ámbar y explicados más abajo. El resto se puede descontar tal cual.` +
+  $('titulo').textContent = `Descuentos al ${D.corte}: ${sol(sum(T, 'total'))} en ${T.filter(t => t.total > 0).length} personas`;
+  $('lead').textContent = `${T.filter(t => t.conf).length} de ${T.length} personas tienen algo que confirmar antes de descontar; están marcados en ámbar y explicados más abajo. El resto se puede descontar tal cual.` +
     (nuevos.length ? ` Incluye ${nuevos.length} descuento${nuevos.length > 1 ? 's' : ''} agregado${nuevos.length > 1 ? 's' : ''} en esta página.` : '');
   $('kpis').innerHTML = [
     [sum(T, 'prestamos'), 'Préstamos y otros', 'var(--azul)'],
@@ -290,7 +291,7 @@ function pintar() {
   const v = T.filter(t => (filtro === 'todos' || (filtro === 'conf') === t.conf) && (!q || (t.nombre + ' ' + (t.dni || '')).toLowerCase().includes(q)));
   $('lista').innerHTML = v.length ? v.map(t => `
     <details class="row" data-n="${esc(t.nombre)}"${abiertos.has(t.nombre) ? ' open' : ''}><summary>
-      <div class="who"><b>${esc(t.nombre)}${t.conf ? '<span class="tag">Confirmar</span>' : ''}</b><small>${t.dni ? 'DNI ' + esc(t.dni) + ' · ' : ''}${esc(t.modalidad)} · ${esc(t.zona)}${t.placa ? ' · ' + esc(t.placa) : ''}</small></div>
+      <div class="who"><b>${esc(t.nombre)}${t.conf ? '<span class="tag">Confirmar</span>' : ''}</b><small>${t.dni ? 'DNI ' + esc(t.dni) + ' · ' : ''}${t.area && t.area !== 'Técnico' ? '<span class="area">' + esc(t.area) + '</span> · ' + esc(t.puesto) : esc(t.modalidad)}${t.zona ? ' · ' + esc(t.zona) : ''}${t.placa ? ' · ' + esc(t.placa) : ''}</small></div>
       <div class="bar" aria-hidden="true"><span style="width:${t.prestamos / max * 100}%;background:var(--azul)"></span><span style="width:${t.unidad / max * 100}%;background:var(--celeste)"></span></div>
       <div class="n"><small>Préstamos y otros</small>${solc(t.prestamos)}</div>
       <div class="n"><small>Unidad</small>${solc(t.unidad)}</div>
@@ -314,7 +315,7 @@ function pintarCal() {
 
 let puedeBorrar = false;
 function pintarNuevos() {
-  $('n-lista').innerHTML = nuevos.length ? `<thead><tr><th>Técnico</th><th>Descuento</th><th class="n">Monto</th><th>Fechas</th><th></th></tr></thead><tbody>${
+  $('n-lista').innerHTML = nuevos.length ? `<thead><tr><th>Persona</th><th>Descuento</th><th class="n">Monto</th><th>Fechas</th><th></th></tr></thead><tbody>${
     [...nuevos].reverse().map(n => `<tr><td>${esc(n.tecnico)}</td><td>${esc(n.tipo)}${n.detalle ? '<br><span class="muted">' + esc(n.detalle) + '</span>' : ''}</td><td class="n">${sol(n.monto)}</td><td>${cuotasDe(n).map(c => `<span style="white-space:nowrap">${fdm(c.f).slice(0, 5)}: ${sol(c.imp).slice(3)}</span>`).join('<br>')}</td><td>${puedeBorrar ? `<button type="button" class="del" data-id="${esc(n.id)}">Eliminar</button>` : ''}</td></tr>`).join('')}</tbody>`
     : '<tbody><tr><td class="muted">Todavía no se agregó ningún descuento.</td></tr></tbody>';
 }
