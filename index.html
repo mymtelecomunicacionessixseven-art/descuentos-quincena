@@ -95,6 +95,11 @@ tr.past td{color:var(--sub)}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
 .prev{background:var(--bg);border:1px solid var(--rule);border-radius:8px;padding:10px 12px;margin:14px 0 0;font-size:15px}
 .del{font:600 14px "Red Hat Text",sans-serif;min-height:36px;padding:0 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);cursor:pointer}
+.cuo-ed{background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:4px 12px 12px}
+.cuo-ed label{font-weight:600;font-size:14px;margin-top:10px;display:block}
+.cuo-ed select{font:16px "Red Hat Text",sans-serif;min-height:40px;width:100%;padding:0 10px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink)}
+.cuo-ed .prev{margin:10px 0}.cuo-ed .btn{margin:0;min-height:36px}
+.del.cuo{margin-bottom:4px}
 .del.sure{border-color:#b42318;color:#fff;background:#b42318}
 #puerta{display:none;min-height:100vh}
 body.bloq #puerta{display:block}
@@ -167,7 +172,7 @@ body.bloq>header,body.bloq>main,body.bloq>footer{display:none}
     <label for="n-det">Detalle <span class="muted" style="font-weight:400">(opcional)</span></label>
     <input id="n-det" type="text" maxlength="80" placeholder="Ej.: adelanto por depósito, llave perdida">
     <div class="two">
-      <div><label for="n-cuo">Cuotas</label><select id="n-cuo"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+      <div><label for="n-cuo">Cuotas</label><select id="n-cuo"></select></div>
       <div><label for="n-fecha">Primera fecha de descuento</label><select id="n-fecha"></select></div>
     </div>
     <p class="prev" id="n-prev">Escribe el monto para ver las fechas de descuento.</p>
@@ -314,9 +319,25 @@ function pintarCal() {
 }
 
 let puedeBorrar = false;
+// ed = descuento agregado al que se le están cambiando las cuotas: {id, k (número de cuotas), f (primera fecha)}
+let ed = null;
+const MAX_CUOTAS = 12;
+const opcionesCuotas = sel => Array.from({length: MAX_CUOTAS}, (_, i) => `<option${i + 1 === sel ? ' selected' : ''}>${i + 1}</option>`).join('');
+const fechasDesde = (f, k) => { const i0 = QUIN.indexOf(f); return i0 < 0 ? [] : QUIN.slice(i0, i0 + k); };
+const editorCuotas = n => {
+  const fechas = fechasDesde(ed.f, ed.k), falta = fechas.length < ed.k, cs = falta ? [] : cuotasDe({...n, fechas});
+  return `<div class="cuo-ed"><div class="two">
+      <div><label for="e-cuo">Cuotas</label><select id="e-cuo">${opcionesCuotas(ed.k)}</select></div>
+      <div><label for="e-fecha">Primera fecha</label><select id="e-fecha">${QUIN.map(f => `<option value="${f}"${f === ed.f ? ' selected' : ''}>${fdm(f)}${f === D.corte_iso ? ' (este corte)' : ''}</option>`).join('')}</select></div></div>
+    <p class="prev">${falta ? 'No hay suficientes quincenas después de esa fecha: elige una fecha anterior o menos cuotas.'
+      : cs.map(c => `${sol(c.imp)} el ${fdm(c.f)}`).join(', ') + '.' + (cs.some(c => c.f < D.corte_iso) ? ' Las fechas anteriores al corte quedarán como ya descontadas.' : '')}</p>
+    <button type="button" class="btn e-ok" data-id="${esc(n.id)}"${falta ? ' disabled' : ''}>Guardar cuotas</button> <button type="button" class="del e-no">Cancelar</button></div>`;
+};
 function pintarNuevos() {
+  if (ed && !nuevos.some(n => n.id === ed.id)) ed = null;
   $('n-lista').innerHTML = nuevos.length ? `<thead><tr><th>Persona</th><th>Descuento</th><th class="n">Monto</th><th>Fechas</th><th></th></tr></thead><tbody>${
-    [...nuevos].reverse().map(n => `<tr><td>${esc(n.tecnico)}</td><td>${esc(n.tipo)}${n.detalle ? '<br><span class="muted">' + esc(n.detalle) + '</span>' : ''}</td><td class="n">${sol(n.monto)}</td><td>${cuotasDe(n).map(c => `<span style="white-space:nowrap">${fdm(c.f).slice(0, 5)}: ${sol(c.imp).slice(3)}</span>`).join('<br>')}</td><td>${puedeBorrar ? `<button type="button" class="del" data-id="${esc(n.id)}">Eliminar</button>` : ''}</td></tr>`).join('')}</tbody>`
+    [...nuevos].reverse().map(n => `<tr><td>${esc(n.tecnico)}</td><td>${esc(n.tipo)}${n.detalle ? '<br><span class="muted">' + esc(n.detalle) + '</span>' : ''}</td><td class="n">${sol(n.monto)}</td><td>${cuotasDe(n).map(c => `<span style="white-space:nowrap">${fdm(c.f).slice(0, 5)}: ${sol(c.imp).slice(3)}</span>`).join('<br>')}${n.fechas.length > 1 ? `<br><span class="muted">${n.fechas.length} cuotas</span>` : ''}</td><td>${puedeBorrar ? `<button type="button" class="del cuo" data-id="${esc(n.id)}">Cuotas</button> <button type="button" class="del borrar" data-id="${esc(n.id)}">Eliminar</button>` : ''}</td></tr>${
+      ed && ed.id === n.id ? `<tr class="cuo-fila"><td colspan="5">${editorCuotas(n)}</td></tr>` : ''}`).join('')}</tbody>`
     : '<tbody><tr><td class="muted">Todavía no se agregó ningún descuento.</td></tr></tbody>';
 }
 
@@ -359,6 +380,7 @@ const QUIN = [];
   }
 }
 $('n-tec').innerHTML = NOMBRES.map(n => `<option>${esc(n)}</option>`).join('');
+$('n-cuo').innerHTML = opcionesCuotas(1);
 $('n-fecha').innerHTML = QUIN.map(f => `<option value="${f}"${f === D.corte_iso ? ' selected' : ''}>${fdm(f)}${f === D.corte_iso ? ' (este corte)' : ''}</option>`).join('');
 
 function leerForm() {
@@ -396,6 +418,7 @@ function almacenLocal() {
     escuchar(fn) { oyente = fn; fn(leer(), false); return () => {}; },
     async agregar(n) { const a = leer(); a.push({...n, id: 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)}); grabar(a); },
     async borrar(id) { grabar(leer().filter(x => x.id !== id)); },
+    async editar(id, c) { grabar(leer().map(x => x.id === id ? {...x, ...c} : x)); },
     importar(lista) { const a = leer(), ids = new Set(a.map(x => x.id)); let k = 0;
       for (const x of lista) if (x && typeof x.id === 'string' && !ids.has(x.id) && limpio(x.id, x)) { a.push(x); ids.add(x.id); k++; }
       grabar(a); return k; }};
@@ -419,13 +442,14 @@ async function almacenServidor(clave) {
   return {local: false, servidor: true,
     escuchar(fn) { oyente = fn; tick(); timer = setInterval(tick, 15000); return () => clearInterval(timer); },
     async agregar(n) { await s.mutar(d => ({...(d || {}), nuevos: [...((d && d.nuevos) || []), {...n, id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7)}]})); await tick(); },
-    async borrar(id) { await s.mutar(d => ({...(d || {}), nuevos: ((d && d.nuevos) || []).filter(x => x.id !== id)})); await tick(); }};
+    async borrar(id) { await s.mutar(d => ({...(d || {}), nuevos: ((d && d.nuevos) || []).filter(x => x.id !== id)})); await tick(); },
+    async editar(id, c) { await s.mutar(d => ({...(d || {}), nuevos: ((d && d.nuevos) || []).map(x => x.id === id ? {...x, ...c} : x)})); await tick(); }};
 }
 function almacenDb(db) {
   const col = db.collection('descuentos_nuevos');
   return {local: false,
     escuchar: (fn, err) => col.orderBy('creado').onSnapshot(s => fn(s.docs.map(d => ({...d.data(), id: d.id})), s.metadata.fromCache), err),
-    agregar: n => col.add(n), borrar: id => col.doc(id).delete()};
+    agregar: n => col.add(n), borrar: id => col.doc(id).delete(), editar: (id, c) => col.doc(id).update(c)};
 }
 
 (async () => {
@@ -484,8 +508,34 @@ function almacenDb(db) {
     boton.disabled = false;
   });
 
+  // Cambiar las cuotas de un descuento ya agregado: se reparte de nuevo el monto en quincenas seguidas
+  $('n-lista').addEventListener('change', e => {
+    if (!ed) return;
+    if (e.target.id === 'e-cuo') ed.k = +e.target.value;
+    else if (e.target.id === 'e-fecha') ed.f = e.target.value;
+    else return;
+    pintarNuevos();
+  });
   $('n-lista').addEventListener('click', async e => {
-    const b = e.target.closest('.del');
+    const c = e.target.closest('.cuo, .e-no, .e-ok');
+    if (c) {
+      if (c.classList.contains('cuo')) {
+        const n = nuevos.find(x => x.id === c.dataset.id);
+        ed = ed && ed.id === n.id ? null : {id: n.id, k: n.fechas.length, f: n.fechas[0]};
+        pintarNuevos(); return;
+      }
+      if (c.classList.contains('e-no')) { ed = null; pintarNuevos(); return; }
+      const n = nuevos.find(x => x.id === c.dataset.id), fechas = fechasDesde(ed.f, ed.k);
+      if (!n || fechas.length < ed.k) return;
+      c.disabled = true; msg.textContent = 'Guardando cuotas…';
+      try {
+        await alm.editar(n.id, {cuotas: ed.k, fechas});
+        msg.textContent = `Cuotas cambiadas: ${n.tecnico}, ${sol(n.monto)} en ${ed.k} cuota${ed.k > 1 ? 's' : ''} desde el ${fdm(fechas[0])}.`;
+        ed = null; pintarNuevos();
+      } catch (err) { msg.textContent = 'No se pudieron cambiar las cuotas. Intenta de nuevo.'; c.disabled = false; }
+      return;
+    }
+    const b = e.target.closest('.borrar');
     if (!b) return;
     if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = '¿Eliminar? Sí'; return; }
     b.disabled = true;
