@@ -269,7 +269,7 @@ function armarT() {
   T = BASE.map(t => {
     const extra = nuevos.filter(n => n.tecnico === t.nombre).flatMap(n => cuotasDe(n).map((c, i) => ({
       fecha: c.f, tipo: n.tipo, concepto: n.tipo + (n.detalle ? ': ' + n.detalle : ''), n: (i + 1) + ' de ' + n.fechas.length,
-      monto: n.monto, importe: c.imp, fila: null, estado: est(c.f), nuevo: true})));
+      monto: n.monto, importe: c.imp, fila: null, estado: est(c.f), nuevo: true, creado: n.creado})));
     const nt = normN(t.nombre), qn = x => x.concepto === 'alq' ? UNIDAD : 'Préstamo';
     for (const x of reprog) if (normN(x.tecnico) === nt) {
       const mot = x.motivo ? ' (' + x.motivo + ')' : '';
@@ -301,7 +301,7 @@ const ST = {'Descontado': ['d', 'Descontado'], 'Este corte': ['e', 'Se descuenta
 const porEstado = (movs, e) => movs.filter(m => m.estado === e).reduce((s, m) => s + m.importe, 0);
 const historialHTML = t => t.movs.length ? `<p class="sum3"><span>Ya descontado <b>${sol(porEstado(t.movs, 'Descontado'))}</b></span><span>Este corte <b>${sol(porEstado(t.movs, 'Este corte'))}</b></span><span>Pendiente después <b>${sol(porEstado(t.movs, 'Pendiente'))}</b></span></p>
   <div class="scroll"><table><thead><tr><th>Fecha de descuento</th><th>Concepto</th><th class="n">Monto total</th><th>Cuota</th><th class="n">Importe</th><th>Estado</th></tr></thead><tbody>${
-  t.movs.map(m => `<tr class="${m.estado === 'Descontado' ? 'past' : ''}"><td style="white-space:nowrap">${fdm(m.fecha)}</td><td>${esc(m.concepto)}${m.fila ? ` <span class="muted">(fila ${esc(m.fila)})</span>` : ''}${m.nuevo ? '<span class="new">Agregado</span>' : ''}${m.cambio ? '<span class="new">Cambio de fecha</span>' : ''}</td><td class="n">${m.monto ? sol(m.monto) : ''}</td><td style="white-space:nowrap">${esc(m.n)}</td><td class="n">${sol(m.importe)}</td><td><span class="st ${ST[m.estado][0]}">${ST[m.estado][1]}</span></td></tr>`).join('')}</tbody></table></div>`
+  t.movs.map(m => `<tr class="${m.estado === 'Descontado' ? 'past' : ''}"><td style="white-space:nowrap">${fdm(m.fecha)}</td><td>${esc(m.concepto)}${m.fila ? ` <span class="muted">(fila ${esc(m.fila)})</span>` : ''}${m.nuevo ? '<span class="new">Agregado' + (fechaReg(m.creado) ? ' el ' + esc(fechaReg(m.creado)) : '') + '</span>' : ''}${m.cambio ? '<span class="new">Cambio de fecha</span>' : ''}</td><td class="n">${m.monto ? sol(m.monto) : ''}</td><td style="white-space:nowrap">${esc(m.n)}</td><td class="n">${sol(m.importe)}</td><td><span class="st ${ST[m.estado][0]}">${ST[m.estado][1]}</span></td></tr>`).join('')}</tbody></table></div>`
   : '<p class="muted" style="margin:0">No tiene préstamos ni descuentos registrados.</p>';
 
 function pintar() {
@@ -359,11 +359,15 @@ const editorCuotas = n => {
       : cs.map(c => `${sol(c.imp)} el ${fdm(c.f)}`).join(', ') + '.' + (cs.some(c => c.f < D.corte_iso) ? ' Las fechas anteriores al corte quedarán como ya descontadas.' : '')}</p>
     <button type="button" class="btn e-ok" data-id="${esc(n.id)}"${falta ? ' disabled' : ''}>Guardar cuotas</button> <button type="button" class="del e-no">Cancelar</button></div>`;
 };
+// Fecha y hora en que se agregó el descuento (hora de Lima)
+const fechaReg = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('es-PE', {timeZone: 'America/Lima', day: '2-digit', month: '2-digit', year: 'numeric'}); };
+const registrado = iso => { const d = new Date(iso); if (isNaN(d)) return '<span class="muted">—</span>';
+  return esc(fechaReg(iso)) + '<br><span class="muted">' + esc(d.toLocaleTimeString('es-PE', {timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit'})) + '</span>'; };
 function pintarNuevos() {
   if (ed && !nuevos.some(n => n.id === ed.id)) ed = null;
-  $('n-lista').innerHTML = nuevos.length ? `<thead><tr><th>Persona</th><th>Descuento</th><th class="n">Monto</th><th>Fechas</th><th></th></tr></thead><tbody>${
-    [...nuevos].reverse().map(n => `<tr><td>${esc(n.tecnico)}</td><td>${esc(n.tipo)}${n.detalle ? '<br><span class="muted">' + esc(n.detalle) + '</span>' : ''}</td><td class="n">${sol(n.monto)}</td><td>${cuotasDe(n).map(c => `<span style="white-space:nowrap">${fdm(c.f).slice(0, 5)}: ${sol(c.imp).slice(3)}</span>`).join('<br>')}${n.fechas.length > 1 ? `<br><span class="muted">${n.fechas.length} cuotas</span>` : ''}</td><td>${puedeBorrar ? `<button type="button" class="del cuo" data-id="${esc(n.id)}">Cuotas</button> <button type="button" class="del borrar" data-id="${esc(n.id)}">Eliminar</button>` : ''}</td></tr>${
-      ed && ed.id === n.id ? `<tr class="cuo-fila"><td colspan="5">${editorCuotas(n)}</td></tr>` : ''}`).join('')}</tbody>`
+  $('n-lista').innerHTML = nuevos.length ? `<thead><tr><th>Registrado</th><th>Persona</th><th>Descuento</th><th class="n">Monto</th><th>Fechas</th><th></th></tr></thead><tbody>${
+    [...nuevos].reverse().map(n => `<tr><td style="white-space:nowrap">${registrado(n.creado)}</td><td>${esc(n.tecnico)}</td><td>${esc(n.tipo)}${n.detalle ? '<br><span class="muted">' + esc(n.detalle) + '</span>' : ''}</td><td class="n">${sol(n.monto)}</td><td>${cuotasDe(n).map(c => `<span style="white-space:nowrap">${fdm(c.f).slice(0, 5)}: ${sol(c.imp).slice(3)}</span>`).join('<br>')}${n.fechas.length > 1 ? `<br><span class="muted">${n.fechas.length} cuotas</span>` : ''}</td><td>${puedeBorrar ? `<button type="button" class="del cuo" data-id="${esc(n.id)}">Cuotas</button> <button type="button" class="del borrar" data-id="${esc(n.id)}">Eliminar</button>` : ''}</td></tr>${
+      ed && ed.id === n.id ? `<tr class="cuo-fila"><td colspan="6">${editorCuotas(n)}</td></tr>` : ''}`).join('')}</tbody>`
     : '<tbody><tr><td class="muted">Todavía no se agregó ningún descuento.</td></tr></tbody>';
 }
 
@@ -397,8 +401,8 @@ $('cal-exp').addEventListener('click', () => {
   $('cal-msg').textContent = `Descargado: calendario de ${catNom(catCal).toLowerCase()} (${quien.length} personas, ${fechas.length} fechas).`;
 });
 $('cal-det').addEventListener('click', () => {
-  const quien = calQuien(catCal), filas = [['Persona', 'Área', 'Tipo', 'Concepto', 'Fecha de descuento', 'Cuota', 'Monto total', 'Importe', 'Estado']];
-  for (const p of quien) for (const m of p.movs) filas.push([p.nombre, p.area || '', catNom(catDe(m)), m.concepto, fdm(m.fecha), m.n || '', m.monto ? r2(m.monto) : '', r2(m.importe), m.estado]);
+  const quien = calQuien(catCal), filas = [['Persona', 'Área', 'Tipo', 'Concepto', 'Fecha de descuento', 'Cuota', 'Monto total', 'Importe', 'Estado', 'Registrado']];
+  for (const p of quien) for (const m of p.movs) filas.push([p.nombre, p.area || '', catNom(catDe(m)), m.concepto, fdm(m.fecha), m.n || '', m.monto ? r2(m.monto) : '', r2(m.importe), m.estado, m.nuevo ? fechaReg(m.creado) : '']);
   bajarCSV('detalle_descuentos_' + sufijo() + '.csv', filas);
   $('cal-msg').textContent = `Descargado: detalle de ${catNom(catCal).toLowerCase()} (${filas.length - 1} cuotas).`;
 });
