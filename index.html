@@ -34,6 +34,9 @@ h2{font-size:24px;font-weight:700;margin-bottom:6px}
 .seg{display:flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden}
 .seg button{border:0;background:transparent;color:var(--ink);font:500 15px "Red Hat Text",sans-serif;padding:0 14px;min-height:44px;cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.seg button[aria-pressed=true] .muted{color:inherit;opacity:.75}
+#cal-cat{flex-wrap:wrap}#cal-cat button{font-size:14px;padding:0 12px}
+.cal-tools .del{min-height:44px}
 input[type=search]{font:16px "Red Hat Text",sans-serif;min-height:44px;padding:0 12px;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);flex:1 1 200px;max-width:320px}
 .btn{font:600 15px "Red Hat Text",sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--azul);background:var(--azul);color:#fff;cursor:pointer;margin-left:auto}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--azul);outline-offset:2px}
@@ -166,7 +169,7 @@ body.bloq>header,body.bloq>main,body.bloq>footer{display:none}
     <select id="n-tec"></select>
     <div class="two">
       <div><label for="n-tipo">Tipo</label>
-        <select id="n-tipo"><option>Adelanto</option><option>Préstamo</option><option>Herramientas o materiales</option><option>Alquiler de unidad</option><option>Otro</option></select></div>
+        <select id="n-tipo"><option>Adelanto</option><option>Préstamo</option><option>Herramientas o materiales</option><option>Pérdida o daño</option><option>Alquiler de unidad</option><option>Otro</option></select></div>
       <div><label for="n-monto">Monto total (S/)</label><input id="n-monto" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"></div>
     </div>
     <label for="n-det">Detalle <span class="muted" style="font-weight:400">(opcional)</span></label>
@@ -193,6 +196,12 @@ body.bloq>header,body.bloq>main,body.bloq>footer{display:none}
 <section class="band" style="border-top:1px solid var(--rule)"><div class="in">
   <h2>Calendario de descuentos por fecha</h2>
   <p class="muted" style="margin:0 0 12px">Todo lo descontado y por descontar: cuotas de préstamos, alquiler de unidad y otros descuentos de la hoja de unidades. Las fechas anteriores al corte se dan por descontadas según el cronograma de PRESTAMOS.</p>
+  <div class="tools cal-tools">
+    <div class="seg" role="group" aria-label="Tipo de descuento" id="cal-cat"></div>
+    <button type="button" class="del" id="cal-exp">Exportar calendario</button>
+    <button type="button" class="del" id="cal-det">Exportar detalle</button>
+  </div>
+  <p class="msg" id="cal-msg" aria-live="polite"></p>
   <div class="legend"><span><i style="background:var(--rule)"></i>Descontado</span><span><i style="background:var(--azul)"></i>Este corte</span><span><i style="border:2px dashed var(--azul)"></i>Pendiente</span></div>
   <div class="scroll cal-wrap"><table class="cal" id="cal"></table></div>
 </div></section>
@@ -233,7 +242,11 @@ const est = f => f < D.corte_iso ? 'Descontado' : f === D.corte_iso ? 'Este cort
 const sum = (a, k) => a.reduce((s, t) => s + t[k], 0);
 const $ = id => document.getElementById(id);
 const UNIDAD = 'Alquiler de unidad';
-const TIPOS = ['Adelanto', 'Préstamo', 'Herramientas o materiales', UNIDAD, 'Otro'];
+const TIPOS = ['Adelanto', 'Préstamo', 'Herramientas o materiales', 'Pérdida o daño', UNIDAD, 'Otro'];
+// Categorías del calendario (barra de filtro y exportación). Los Excel de origen traen tipo Préstamo, Unidad u Otro.
+const CATS = [['todos', 'Todos'], ['prest', 'Adelantos y préstamos'], ['alq', 'Alquiler de unidad'], ['perd', 'Pérdidas y daños'], ['herr', 'Herramientas y materiales'], ['otro', 'Otros']];
+const catDe = m => m.tipo === 'Unidad' || m.tipo === UNIDAD ? 'alq' : m.tipo === 'Pérdida o daño' ? 'perd' : m.tipo === 'Herramientas o materiales' ? 'herr' : m.tipo === 'Otro' ? 'otro' : 'prest';
+let catCal = 'todos';
 
 const BASE = D.tecnicos.map(t => ({...t, conf: t.notas.length > 0, base: t.movs, p0: t.prestamos, u0: t.unidad}));
 const NOMBRES = BASE.map(t => t.nombre).sort((a, b) => a.localeCompare(b));
@@ -306,8 +319,21 @@ function pintar() {
   $('pie').innerHTML = `<div>Total (${v.length})</div><div></div><div class="n"><small>Préstamos y otros</small>${sol(sum(v, 'prestamos'))}</div><div class="n"><small>Unidad</small>${sol(sum(v, 'unidad'))}</div><div class="n"><small>Total</small>${sol(sum(v, 'total'))}</div>`;
 }
 
+// Personas del calendario con solo los movimientos de la categoría elegida
+function calQuien(cat) {
+  const f = p => ({...p, movs: cat === 'todos' ? p.movs : p.movs.filter(m => catDe(m) === cat)});
+  return [...T].map(f).filter(t => t.movs.length).sort((a, b) => a.nombre.localeCompare(b.nombre))
+    .concat(D.ex.map(e => ({...f(e), exp: true})).filter(e => e.movs.length));
+}
+function pintarCalCat() {
+  const tot = k => calQuien(k).reduce((s, p) => s + p.movs.reduce((a, m) => a + m.importe, 0), 0);
+  $('cal-cat').innerHTML = CATS.map(([k, l]) => { const v = tot(k); return k !== 'todos' && !v && catCal !== k ? '' :
+    `<button type="button" data-c="${k}" aria-pressed="${k === catCal}">${l} <span class="muted">${sol(v).slice(3)}</span></button>`; }).join('');
+}
 function pintarCal() {
-  const quien = [...T].filter(t => t.movs.length).sort((a, b) => a.nombre.localeCompare(b.nombre)).concat(D.ex.map(e => ({...e, exp: true})));
+  pintarCalCat();
+  const quien = calQuien(catCal);
+  if (!quien.length) { $('cal').innerHTML = '<tbody><tr><td class="muted">No hay descuentos de este tipo.</td></tr></tbody>'; return; }
   const fechas = [...new Set(quien.flatMap(p => p.movs.map(m => m.fecha)))].sort();
   const cls = f => f < D.corte_iso ? 'd' : f === D.corte_iso ? 'e' : 'p';
   const celda = (p, f) => p.movs.filter(m => m.fecha === f).reduce((s, m) => s + m.importe, 0);
@@ -344,12 +370,38 @@ function pintarNuevos() {
 function todo() { armarT(); pintarCabecera(); pintar(); pintarCal(); pintarNuevos(); }
 todo();
 
-for (const b of document.querySelectorAll('.seg button')) b.addEventListener('click', () => {
+for (const b of document.querySelectorAll('.seg button[data-f]')) b.addEventListener('click', () => {
   filtro = b.dataset.f;
-  for (const o of document.querySelectorAll('.seg button')) o.setAttribute('aria-pressed', o === b);
+  for (const o of document.querySelectorAll('.seg button[data-f]')) o.setAttribute('aria-pressed', o === b);
   pintar();
 });
 $('buscar').addEventListener('input', e => { q = e.target.value.trim().toLowerCase(); pintar(); });
+
+// ---------- calendario: filtro por tipo y exportación a Excel (CSV en UTF-8, se abre directo en Excel)
+$('cal-cat').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (!b) return; catCal = b.dataset.c; pintarCal(); });
+const catNom = k => CATS.find(c => c[0] === k)[1];
+function bajarCSV(nombre, filas) {
+  const celda = v => typeof v === 'number' ? v.toFixed(2) : /[",\n;]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v);
+  const blob = new Blob(['﻿' + filas.map(f => f.map(celda).join(',')).join('\r\n')], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const sufijo = () => (catCal === 'todos' ? 'todos' : catNom(catCal).toLowerCase().replace(/ y /g, '_').replace(/\s+/g, '_').normalize('NFD').replace(/[̀-ͯ]/g, '')) + '_' + D.corte_iso;
+$('cal-exp').addEventListener('click', () => {
+  const quien = calQuien(catCal), fechas = [...new Set(quien.flatMap(p => p.movs.map(m => m.fecha)))].sort();
+  const celda = (p, f) => r2(p.movs.filter(m => m.fecha === f).reduce((s, m) => s + m.importe, 0));
+  const filas = [['Persona', 'Área', 'Estado en planilla', ...fechas.map(fdm), 'Total']];
+  for (const p of quien) filas.push([p.nombre, p.area || '', p.exp ? 'Ya no figura' : 'Activo', ...fechas.map(f => celda(p, f) || ''), r2(p.movs.reduce((s, m) => s + m.importe, 0))]);
+  filas.push(['Total por fecha', '', '', ...fechas.map(f => r2(quien.reduce((s, p) => s + celda(p, f), 0))), r2(quien.reduce((s, p) => s + p.movs.reduce((a, m) => a + m.importe, 0), 0))]);
+  bajarCSV('calendario_descuentos_' + sufijo() + '.csv', filas);
+  $('cal-msg').textContent = `Descargado: calendario de ${catNom(catCal).toLowerCase()} (${quien.length} personas, ${fechas.length} fechas).`;
+});
+$('cal-det').addEventListener('click', () => {
+  const quien = calQuien(catCal), filas = [['Persona', 'Área', 'Tipo', 'Concepto', 'Fecha de descuento', 'Cuota', 'Monto total', 'Importe', 'Estado']];
+  for (const p of quien) for (const m of p.movs) filas.push([p.nombre, p.area || '', catNom(catDe(m)), m.concepto, fdm(m.fecha), m.n || '', m.monto ? r2(m.monto) : '', r2(m.importe), m.estado]);
+  bajarCSV('detalle_descuentos_' + sufijo() + '.csv', filas);
+  $('cal-msg').textContent = `Descargado: detalle de ${catNom(catCal).toLowerCase()} (${filas.length - 1} cuotas).`;
+});
 
 $('copiar').addEventListener('click', async () => {
   const conDni = T.some(t => t.dni);
