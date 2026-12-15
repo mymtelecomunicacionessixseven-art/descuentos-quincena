@@ -195,7 +195,7 @@ body.bloq>header,body.bloq>main,body.bloq>footer{display:none}
 
 <section class="band" style="border-top:1px solid var(--rule)"><div class="in">
   <h2>Calendario de descuentos por fecha</h2>
-  <p class="muted" style="margin:0 0 12px">Todo lo descontado y por descontar: cuotas de préstamos, alquiler de unidad y otros descuentos de la hoja de unidades. Las fechas anteriores al corte se dan por descontadas según el cronograma de PRESTAMOS.</p>
+  <p class="muted" style="margin:0 0 12px">Todo lo descontado y por descontar: cuotas de préstamos, alquiler de unidad y otros descuentos de la hoja de unidades. Incluye lo que se pospuso a otra fecha en la liquidación. Las fechas anteriores al corte se dan por descontadas según el cronograma de PRESTAMOS.</p>
   <div class="tools cal-tools">
     <div class="seg" role="group" aria-label="Tipo de descuento" id="cal-cat"></div>
     <button type="button" class="del" id="cal-exp">Exportar calendario</button>
@@ -251,11 +251,15 @@ let catCal = 'todos';
 const BASE = D.tecnicos.map(t => ({...t, conf: t.notas.length > 0, base: t.movs, p0: t.prestamos, u0: t.unidad}));
 const NOMBRES = BASE.map(t => t.nombre).sort((a, b) => a.localeCompare(b));
 let nuevos = [], reprog = [], T = [], max = 1, filtro = 'todos', q = '';
-// Cambios de fecha hechos en la liquidación de bonos (espacio compartido "quincena"): solo préstamos y alquiler de unidad,
-// que son los que vienen de esta página; pérdida y herramientas se manejan en la liquidación.
+// Cambios de fecha hechos en la liquidación de bonos (espacio compartido "quincena"), de todos los tipos de descuento.
+// La pérdida y las herramientas pueden estar anotadas solo en la liquidación: en la fecha original se resta únicamente
+// lo que esta página tenía, y en la fecha nueva se muestra el monto completo.
+const REP_TIPO = {prest: 'Préstamo', alq: 'Alquiler de unidad', perd: 'Pérdida o daño', herr: 'Herramientas o materiales'};
+const REP_NOM = {prest: 'Préstamos', alq: 'Alquiler de unidad', perd: 'Pérdida', herr: 'Herramientas'};
 const normN = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z ]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
-const limpiarRep = l => (Array.isArray(l) ? l : []).filter(x => x && typeof x.tecnico === 'string' && (x.concepto === 'prest' || x.concepto === 'alq') && +x.monto > 0 && +x.monto < 1e6 && /^\d{4}-\d{2}-\d{2}$/.test(x.de || '') && /^\d{4}-\d{2}-\d{2}$/.test(x.a || '') && x.de !== x.a)
-  .map(x => ({tecnico: x.tecnico, concepto: x.concepto, monto: r2(+x.monto), de: x.de, a: x.a, motivo: String(x.motivo || '').slice(0, 120)}));
+const limpiarRep = l => (Array.isArray(l) ? l : []).filter(x => x && typeof x.tecnico === 'string' && Object.prototype.hasOwnProperty.call(REP_TIPO, x.concepto) && +x.monto > 0 && +x.monto < 1e6 && /^\d{4}-\d{2}-\d{2}$/.test(x.de || '') && /^\d{4}-\d{2}-\d{2}$/.test(x.a || '') && x.de !== x.a)
+  .map(x => ({tecnico: x.tecnico, concepto: x.concepto, monto: r2(+x.monto), de: x.de, a: x.a, motivo: String(x.motivo || '').slice(0, 120), creado: String(x.creado || '')}))
+  .sort((a, b) => a.creado < b.creado ? -1 : a.creado > b.creado ? 1 : 0);
 
 $('aviso-dni').textContent = BASE.some(t => t.dni)
   ? 'Contiene DNI: compártelo solo con quien hace la planilla.'
@@ -270,11 +274,14 @@ function armarT() {
     const extra = nuevos.filter(n => n.tecnico === t.nombre).flatMap(n => cuotasDe(n).map((c, i) => ({
       fecha: c.f, tipo: n.tipo, concepto: n.tipo + (n.detalle ? ': ' + n.detalle : ''), n: (i + 1) + ' de ' + n.fechas.length,
       monto: n.monto, importe: c.imp, fila: null, estado: est(c.f), nuevo: true, creado: n.creado})));
-    const nt = normN(t.nombre), qn = x => x.concepto === 'alq' ? UNIDAD : 'Préstamo';
+    const nt = normN(t.nombre);
     for (const x of reprog) if (normN(x.tecnico) === nt) {
       const mot = x.motivo ? ' (' + x.motivo + ')' : '';
-      extra.push({fecha: x.de, tipo: qn(x), concepto: (x.concepto === 'alq' ? 'Alquiler de unidad' : 'Préstamos') + ' pasa al ' + fdm(x.a) + mot, n: '', monto: null, importe: -x.monto, fila: null, estado: est(x.de), cambio: true});
-      extra.push({fecha: x.a, tipo: qn(x), concepto: (x.concepto === 'alq' ? 'Alquiler de unidad' : 'Préstamos') + ' que venía del ' + fdm(x.de) + mot, n: '', monto: null, importe: x.monto, fila: null, estado: est(x.a), cambio: true});
+      const tipo = REP_TIPO[x.concepto], nom = REP_NOM[x.concepto], propio = x.concepto === 'prest' || x.concepto === 'alq';
+      const habia = [...t.base, ...extra].filter(m => m.fecha === x.de && catDe(m) === x.concepto).reduce((s, m) => s + m.importe, 0);
+      const sale = propio ? x.monto : r2(Math.min(x.monto, Math.max(0, habia)));
+      if (sale > 0) extra.push({fecha: x.de, tipo, concepto: nom + ' pasa al ' + fdm(x.a) + mot, n: '', monto: null, importe: -sale, fila: null, estado: est(x.de), cambio: true});
+      extra.push({fecha: x.a, tipo, concepto: nom + ' que venía del ' + fdm(x.de) + mot, n: '', monto: null, importe: x.monto, fila: null, estado: est(x.a), cambio: true});
     }
     const movs = [...t.base, ...extra].sort((a, b) => a.fecha < b.fecha ? -1 : a.fecha > b.fecha ? 1 : 0);
     const enCorte = extra.filter(m => m.fecha === D.corte_iso);
